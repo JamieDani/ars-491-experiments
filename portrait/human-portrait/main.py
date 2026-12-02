@@ -223,4 +223,9 @@ class Human:
 
 
 if __name__ == "__main__":
-    grid.camera_loop(Human(), WINDOW, (grid.CAMERA_SIZE[0], grid.CAMERA_SIZE[1]))
+    def run() -> None:
+        grid.log("loading the drawings, photos and timelapses ...")
+        app = Human()
+        grid.camera_loop(app, WINDOW, (grid.CAMERA_SIZE[0], grid.CAMERA_SIZE[1]))
+
+    grid.run_main(run, "human portrait")

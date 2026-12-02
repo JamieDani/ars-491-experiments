@@ -6,5 +6,9 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-".venv\Scripts\python.exe" human-portrait\main.py
-if errorlevel 1 pause
+".venv\Scripts\python.exe" -u human-portrait\main.py %*
+if errorlevel 1 (
+    echo.
+    echo portrait stopped with an error; the details are above and in error_log.txt.
+    pause
+)

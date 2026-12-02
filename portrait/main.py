@@ -37,18 +37,64 @@ F fullscreen, Q / Esc quit.
 
 from __future__ import annotations
 
+import faulthandler
 import importlib.util
 import os
+import platform
 import random
 import sys
+import threading
 import time
+import traceback
 
 import cv2
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+ERROR_LOG = os.path.join(HERE, "error_log.txt")
+STALL_SECONDS = 10.0  # report where the program is stuck after this long without progress
+
+
+def log(msg: str) -> None:
+    """Progress messages in the console window (shown live, not buffered)."""
+    print(f"[portrait {time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+class Watchdog:
+    """If the program stops making progress (a frozen, "Not responding" window),
+    prints what it was doing and exactly which line it's stuck on."""
+
+    def __init__(self) -> None:
+        self.stage, self.last, self.warned = "starting up", time.monotonic(), False
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def step(self, stage: str) -> None:
+        self.stage, self.last, self.warned = stage, time.monotonic(), False
+
+    def _watch(self) -> None:
+        while True:
+            time.sleep(1.0)
+            stuck = time.monotonic() - self.last
+            if stuck > STALL_SECONDS and not self.warned:
+                self.warned = True
+                log(f"STUCK: nothing has happened for {stuck:.0f} s while {self.stage}.")
+                log("Where the program is stuck (send this to whoever is helping you):")
+                frame = sys._current_frames().get(threading.main_thread().ident)
+                if frame is not None:
+                    print("".join(traceback.format_stack(frame)), file=sys.stderr, flush=True)
+
+
+faulthandler.enable()  # a crash inside a native library (OpenCV, MediaPipe, LiteRT) prints where it happened
+WATCHDOG = Watchdog()
+log(f"Python {platform.python_version()} on {platform.platform()}, OpenCV {cv2.__version__}, NumPy {np.__version__}")
+log("loading ...")
+
 sys.path[:0] = [os.path.join(ROOT, "face_lines"), os.path.join(ROOT, "mask_parts")]
+for _folder, _file in (("face_lines", "main.py"), ("mask_parts", "mask.py")):
+    if not os.path.exists(os.path.join(ROOT, _folder, _file)):
+        raise SystemExit(f"Missing {os.path.join(ROOT, _folder)}: portrait needs the face_lines and mask_parts "
+                         "folders next to the portrait folder (clone the whole repo).")
 
 import feature_maps  # noqa: E402  portrait/feature_maps.py
 import mask  # noqa: E402  mask_parts/mask.py
@@ -257,30 +303,111 @@ class Tracker:
         return self.lm, self.pose
 
 
+class CameraError(Exception):
+    """The camera can't be opened or stopped sending pictures (message says what to check)."""
+
+
+CAMERA_WAIT = 5.0  # seconds to wait for a picture before giving up on a camera
+
+
+def camera_index() -> int:
+    """CAMERA_INDEX, or --camera N on the command line (e.g. run_human.bat --camera 1)."""
+    if "--camera" in sys.argv:
+        i = sys.argv.index("--camera")
+        if i + 1 < len(sys.argv) and sys.argv[i + 1].isdigit():
+            return int(sys.argv[i + 1])
+    return CAMERA_INDEX
+
+
+def camera_help(index: int) -> str:
+    other = 1 if index == 0 else 0
+    if sys.platform == "win32":
+        privacy = ("Windows: Settings > Privacy & security > Camera: turn on 'Camera access' and\n"
+                   "    'Let desktop apps access your camera'.")
+    elif sys.platform == "darwin":
+        privacy = "Mac: System Settings > Privacy & Security > Camera: allow the Terminal / app you run this from."
+    else:
+        privacy = "Check that your user can use the camera (e.g. is in the 'video' group)."
+    return ("Things to check:\n"
+            "  - Close other apps that may be using the camera (Zoom, Teams, Discord, OBS, the Camera app,\n"
+            "    a browser tab with a video call). Only one app can use it at a time.\n"
+            f"  - {privacy}\n"
+            f"  - More than one camera? Try another: add --camera {other} (e.g. run_human.bat --camera {other}).")
+
+
+def open_camera(index: int) -> cv2.VideoCapture:
+    """Open the camera and wait for its first picture, trying each camera driver
+    in turn. On Windows, DirectShow first: OpenCV's default (Media Foundation) can
+    hang or give no picture on some cameras."""
+    if sys.platform == "win32":
+        backends = [("DirectShow", cv2.CAP_DSHOW), ("Media Foundation", cv2.CAP_MSMF)]
+    else:
+        backends = [("default driver", cv2.CAP_ANY)]
+    tried = []
+    for name, api in backends:
+        log(f"opening camera {index} ({name}) ...")
+        WATCHDOG.step(f"opening camera {index} with {name}")
+        cap = cv2.VideoCapture(index, api)
+        if not cap.isOpened():
+            tried.append(f"{name}: could not open camera {index}")
+            cap.release()
+            continue
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_SIZE[0])
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_SIZE[1])
+        start, frame = time.monotonic(), None
+        while time.monotonic() - start < CAMERA_WAIT:
+            WATCHDOG.step(f"waiting for the first picture from camera {index} ({name})")
+            ok, frame = cap.read()
+            if ok and frame is not None:
+                break
+            frame = None
+            time.sleep(0.05)
+        if frame is not None:
+            log(f"camera {index} is on ({name}, {frame.shape[1]} x {frame.shape[0]})")
+            return cap
+        tried.append(f"{name}: camera {index} opened but sent no picture for {CAMERA_WAIT:.0f} s")
+        cap.release()
+    raise CameraError(f"Could not get a picture from camera {index}.\nTried:\n"
+                      + "".join(f"  - {t}\n" for t in tried) + camera_help(index))
+
+
 def camera_loop(app, window: str, window_size: tuple[int, int]) -> None:
     """Run app.render(mirrored frame, found, now) on the webcam until Q / Esc.
     Keys: H app.show_camera, L app.show_labels, F fullscreen, anything else to
     app.on_key(key) if it has one."""
+    log("starting MediaPipe face landmarker ...")
+    WATCHDOG.step("starting MediaPipe face landmarker")
     landmarker = mask.make_landmarker(video=True)
-    cap = cv2.VideoCapture(CAMERA_INDEX)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_SIZE[0])
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_SIZE[1])
-    if not cap.isOpened():
-        raise SystemExit("Could not open the camera (check System Settings > Privacy & Security > Camera).")
+    index = camera_index()
+    cap = open_camera(index)
     cv2.namedWindow(window, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window, *window_size)
     fullscreen = False
     last_ts, t0 = -1, time.monotonic()
+    lost_since = None  # when the camera stopped sending pictures
+    frames = 0
     try:
         while True:
+            WATCHDOG.step("reading a picture from the camera")
             ok, raw = cap.read()
-            if not ok:
+            if not ok or raw is None:
+                cv2.waitKey(1)  # keep the window responsive while waiting
+                lost_since = lost_since or time.monotonic()
+                if time.monotonic() - lost_since > CAMERA_WAIT:
+                    raise CameraError(f"Camera {index} stopped sending pictures (unplugged, or another app took it?).\n"
+                                      + camera_help(index))
+                time.sleep(0.01)
                 continue
+            lost_since = None
+            WATCHDOG.step("drawing a frame")
             now = time.monotonic() - t0
             ts = max(int(now * 1000), last_ts + 1)
             last_ts = ts
             found = mask.detect(landmarker, raw, ts)  # landmarks in mirrored pixels, (yaw, pitch, roll)
             cv2.imshow(window, app.render(cv2.flip(raw, 1), found, now))
+            frames += 1
+            if frames == 1:
+                log("running. Keys: Q / Esc quit, F fullscreen, H hide camera, L labels.")
 
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
@@ -417,11 +544,47 @@ def run_image(path: str) -> None:
     print(f"saved {out}")
 
 
+def report(message: str) -> None:
+    """Print a problem clearly and save it to error_log.txt."""
+    bar = "=" * 72
+    text = f"{bar}\nportrait stopped with a problem:\n\n{message.rstrip()}\n{bar}\n"
+    print("\n" + text, file=sys.stderr, flush=True)
+    try:
+        with open(ERROR_LOG, "w", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  Python {platform.python_version()} on "
+                    f"{platform.platform()}, OpenCV {cv2.__version__}\n  command: {' '.join(sys.argv)}\n\n{text}")
+        print(f"(Saved to {ERROR_LOG})", file=sys.stderr, flush=True)
+    except OSError:
+        pass
+
+
+def run_main(main, name: str) -> None:
+    """Run main(); if anything goes wrong, say what in plain words (and save it)."""
+    log(f"{name}: starting")
+    try:
+        main()
+        log(f"{name}: closed")
+    except KeyboardInterrupt:
+        log(f"{name}: stopped (Ctrl+C)")
+    except CameraError as e:
+        report(str(e))
+        sys.exit(1)
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            report(str(e.code))
+            sys.exit(1)
+    except Exception:
+        report(f"Unexpected error while {WATCHDOG.stage}:\n\n{traceback.format_exc()}")
+        sys.exit(1)
+
+
 def run_camera() -> None:
-    camera_loop(Portrait(), WINDOW, (WINDOW_WIDTH, WINDOW_WIDTH * 2 * CAMERA_SIZE[1] // (3 * CAMERA_SIZE[0])))
+    log("loading the network, drawings and photos ...")
+    portrait = Portrait()
+    camera_loop(portrait, WINDOW, (WINDOW_WIDTH, WINDOW_WIDTH * 2 * CAMERA_SIZE[1] // (3 * CAMERA_SIZE[0])))
 
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--image":
-        run_image(sys.argv[2])
+        run_main(lambda: run_image(sys.argv[2]), "portrait (image)")
     else:
-        run_camera()
+        run_main(run_camera, "portrait")
