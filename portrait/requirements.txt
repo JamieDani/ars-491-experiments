@@ -1,0 +1,6 @@
+# Same as ../perceived (whose .venv this runs in), plus the TFLite runtime for the
+# machine-vision panel. mediapipe pulls in opencv-contrib-python; don't also install opencv-python.
+mediapipe==1.1.1
+opencv-contrib-python==5.0.0.93
+numpy==2.5.4
+ai-edge-litert==2.4.0
