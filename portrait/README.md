@@ -25,7 +25,18 @@ These are the real model's activations, not a simulation. Checked on a photo, th
 
 One camera and one MediaPipe FaceLandmarker feed everything. The drawing code is imported from `../face_lines` and `../mask_parts`, not copied. New thickness edits in `face_lines/widths.py` or new drawings split with `mask_parts/split_drawings.py` show up here automatically. Keep those folders next to this one.
 
-## Run
+## Run on Windows
+
+1. Install Python 3.12 from [python.org](https://www.python.org/downloads/windows/). In the installer, tick **Add python.exe to PATH**.
+2. Double-click **`setup.bat`** in this folder. It makes a virtual environment (`.venv`) here, activates it and installs everything in `requirements.txt`. You only need to do this once (run it again after `requirements.txt` changes).
+3. Double-click one of these to start:
+   - **`run_human.bat`**: human-portrait
+   - **`run_ai.bat`**: ai-portrait
+   - **`run_grid.bat`**: the 2 × 3 grid
+
+`face_lines/` and `mask_parts/` must sit next to this folder (`..\face_lines`, `..\mask_parts`), because the drawing code comes from there. If Windows asks, allow camera access for Python under Settings > Privacy & security > Camera.
+
+## Run (Mac)
 
 Uses the Python environment from `perceived`, plus `ai-edge-litert` (the TFLite runtime) for the machine-vision panel. It's already installed there. On another machine: `../perceived/.venv/bin/pip install ai-edge-litert`.
 
