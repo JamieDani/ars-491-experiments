@@ -28,8 +28,8 @@ imported from ../face_lines and ../mask_parts, so edits there (new thickness
 edits, new drawings) show up here too.
 
 Usage:
-  python main.py               webcam
-  python main.py --image P     preview on a still photo (saved next to it as *_portrait.png)
+  python main.py               run human-portrait and ai-portrait at once, in two windows
+  python main.py --image P     preview the grid on a still photo (saved next to it as *_portrait.png)
 
 Keys: H hide/show the camera (drawings on black), L labels on/off,
 F fullscreen, Q / Esc quit.
@@ -47,12 +47,58 @@ import threading
 import time
 import traceback
 
-import cv2
-import numpy as np
+BOTH = [("human", "human-portrait"), ("ai", "ai-portrait")]  # (label, folder) of the apps run_both() starts
+
+
+def _relay(name: str, proc) -> None:
+    """Show one app's messages in this console, marked with its name."""
+    for line in proc.stdout:
+        print(f"[{name}] {line}", end="", flush=True)
+
+
+def run_both() -> int:
+    """Run human-portrait and ai-portrait at the same time, each in its own window
+    (and its own process, so each has its own camera and CPU core). Their messages
+    show here marked [human] / [ai]. Closing one window leaves the other running;
+    Ctrl+C stops both. Returns 1 if either stopped with an error."""
+    import subprocess
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    procs = []
+    for name, folder in BOTH:
+        proc = subprocess.Popen([sys.executable, "-u", os.path.join(here, folder, "main.py")], cwd=here, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, encoding="utf-8", errors="replace")
+        threading.Thread(target=_relay, args=(name, proc), daemon=True).start()
+        procs.append((name, folder, proc))
+    print(f"Started {' and '.join(n for n, _, _ in procs)} in two windows. Ctrl+C here stops both.", flush=True)
+    try:
+        for _, _, proc in procs:
+            proc.wait()
+    except KeyboardInterrupt:
+        for _, _, proc in procs:
+            if proc.poll() is None:
+                proc.terminate()
+        for _, _, proc in procs:
+            proc.wait()
+    time.sleep(0.2)  # let the last messages through
+    failed = [(n, f) for n, f, p in procs if p.returncode not in (0, None)]
+    for name, folder in failed:
+        print(f"[{name}] stopped with an error: see above and error_log_{folder}.txt", flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__" and sys.argv[1:2] != ["--image"]:
+    sys.exit(run_both())
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-ERROR_LOG = os.path.join(HERE, "error_log.txt")
+# One log per app (error_log_human-portrait.txt, error_log_ai-portrait.txt, ...), so they don't overwrite each other.
+ERROR_LOG = os.path.join(HERE, f"error_log_{os.path.basename(os.path.dirname(os.path.abspath(sys.argv[0])))}.txt")
 STALL_SECONDS = 10.0  # report where the program is stuck after this long without progress
 
 
@@ -537,7 +583,7 @@ def run_image(path: str) -> None:
 
 
 def report(message: str) -> None:
-    """Print a problem clearly and save it to error_log.txt."""
+    """Print a problem clearly and save it to ERROR_LOG."""
     bar = "=" * 72
     text = f"{bar}\nportrait stopped with a problem:\n\n{message.rstrip()}\n{bar}\n"
     print("\n" + text, file=sys.stderr, flush=True)
@@ -570,13 +616,5 @@ def run_main(main, name: str) -> None:
         sys.exit(1)
 
 
-def run_camera() -> None:
-    log("loading the network, drawings and photos ...")
-    portrait = Portrait()
-    camera_loop(portrait, WINDOW, (WINDOW_WIDTH, WINDOW_WIDTH * 2 * CAMERA_SIZE[1] // (3 * CAMERA_SIZE[0])))
-
-if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "--image":
-        run_main(lambda: run_image(sys.argv[2]), "portrait (image)")
-    else:
-        run_main(run_camera, "portrait")
+if __name__ == "__main__":  # (python main.py without --image runs both apps: run_both() at the top)
+    run_main(lambda: run_image(sys.argv[2]), "portrait (image)")

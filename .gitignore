@@ -2,4 +2,4 @@
 __pycache__/
 *.pyc
 .venv/
-error_log.txt
+error_log*.txt

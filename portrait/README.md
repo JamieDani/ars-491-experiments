@@ -32,7 +32,7 @@ One camera and one MediaPipe FaceLandmarker feed everything. The drawing code is
 3. Double-click one of these to start:
    - **`run_human.bat`**: human-portrait
    - **`run_ai.bat`**: ai-portrait
-   - **`run_grid.bat`**: the 2 × 3 grid
+   - **`run_both.bat`**: both at once, in two windows (human on camera 5, ai on camera 4)
 
 `face_lines/` and `mask_parts/` must sit next to this folder (`..\face_lines`, `..\mask_parts`), because the drawing code comes from there. If Windows asks, allow camera access for Python under Settings > Privacy & security > Camera.
 
@@ -44,7 +44,7 @@ To list your cameras with their numbers, open Command Prompt in this folder and 
 .venv\Scripts\python.exe -c "from pygrabber.dshow_graph import FilterGraph; [print(i, n) for i, n in enumerate(FilterGraph().get_input_devices())]"
 ```
 
-It prints one line per camera, such as `0 Integrated Camera` and `1 USB Camera`. To use a different camera, change `CAMERA_INDEX` in `ai-portrait/main.py` (now 4), `human-portrait/main.py` (now 5) or, for the grid, near the top of `main.py` (now 0).
+It prints one line per camera, such as `0 Integrated Camera` and `1 USB Camera`. To use a different camera, change `CAMERA_INDEX` in `ai-portrait/main.py` (now 4), `human-portrait/main.py` (now 5).
 
 ## Run (Mac)
 

@@ -169,7 +169,8 @@ def load_photo_crops(part: str) -> list[dict] | None:
         rgba = cv2.cvtColor(sheet[y : y + h, x : x + w], cv2.COLOR_BGR2BGRA)
         alpha = feathered_rect(h, w)
         # Where the crop ran past the photo's edge the sheet is plain background: leave it out.
-        photo = cv2.imread(os.path.join(PHOTO_DIR, cell["photo"]))
+        photo_path = os.path.join(PHOTO_DIR, cell["photo"])
+        photo = cv2.imread(photo_path) if os.path.exists(photo_path) else None  # face_angles/photos is optional
         if photo is not None:
             ph, pw = photo.shape[:2]
             px = cell["crop_origin"][0] + (np.arange(w) + 0.5) / k

@@ -1,7 +1,7 @@
 @echo off
 rem Windows setup for portrait: makes a Python virtual environment in this
 rem folder (.venv), activates it and installs everything from requirements.txt.
-rem Run it once (double-click it), then use run_human.bat / run_ai.bat / run_grid.bat.
+rem Run it once (double-click it), then use run_both.bat (or run_human.bat / run_ai.bat).
 setlocal
 cd /d "%~dp0"
 
@@ -66,6 +66,6 @@ if defined MISSING (
 
 echo.
 echo === Done. ===
-echo Double-click run_human.bat, run_ai.bat or run_grid.bat to start.
+echo Double-click run_both.bat to start both (or run_human.bat / run_ai.bat for one).
 echo.
 pause
