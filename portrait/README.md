@@ -44,10 +44,7 @@ To list your cameras with their numbers, open Command Prompt in this folder and 
 .venv\Scripts\python.exe -c "from pygrabber.dshow_graph import FilterGraph; [print(i, n) for i, n in enumerate(FilterGraph().get_input_devices())]"
 ```
 
-It prints one line per camera, such as `0 Integrated Camera` and `1 USB Camera`. Use that number either way:
-
-- for one run: `run_human.bat --camera 1` (same for `run_ai.bat` and `run_grid.bat`)
-- always: change `CAMERA_INDEX = 0` near the top of `main.py`
+It prints one line per camera, such as `0 Integrated Camera` and `1 USB Camera`. To use a different camera, change `CAMERA_INDEX` in `ai-portrait/main.py` (now 4), `human-portrait/main.py` (now 5) or, for the grid, near the top of `main.py` (now 0).
 
 ## Run (Mac)
 

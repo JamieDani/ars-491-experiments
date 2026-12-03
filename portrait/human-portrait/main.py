@@ -71,6 +71,7 @@ VIDEOS = [
     ("timelapse", os.path.join(HERE, "timelapse.mp4")),
 ]
 
+CAMERA_INDEX = 5  # which camera to use (0 = the first)
 WINDOW = "human portrait"
 PROMPT_SCALE = 2.0
 
@@ -226,6 +227,6 @@ if __name__ == "__main__":
     def run() -> None:
         grid.log("loading the drawings, photos and timelapses ...")
         app = Human()
-        grid.camera_loop(app, WINDOW, (grid.CAMERA_SIZE[0], grid.CAMERA_SIZE[1]))
+        grid.camera_loop(app, WINDOW, (grid.CAMERA_SIZE[0], grid.CAMERA_SIZE[1]), CAMERA_INDEX)
 
     grid.run_main(run, "human portrait")

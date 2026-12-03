@@ -87,6 +87,7 @@ FACES_END = FILTERS_END + len(FACES) * FACE_SECONDS
 BOXES_END = FACES_END + N_BOXES * BOX_SECONDS + HOLD_SECONDS
 MESH_END = BOXES_END + grid.N_RINGS * RING_SECONDS + HOLD_SECONDS
 
+CAMERA_INDEX = 4  # which camera to use (0 = the first)
 WINDOW = "ai portrait"
 
 
@@ -167,6 +168,6 @@ if __name__ == "__main__":
     def run() -> None:
         grid.log("loading the network and the faces ...")
         app = Machine()
-        grid.camera_loop(app, WINDOW, (grid.CAMERA_SIZE[0], grid.CAMERA_SIZE[1]))
+        grid.camera_loop(app, WINDOW, (grid.CAMERA_SIZE[0], grid.CAMERA_SIZE[1]), CAMERA_INDEX)
 
     grid.run_main(run, "ai portrait")

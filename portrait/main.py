@@ -110,7 +110,7 @@ def _load(name: str, path: str):
 
 lines = _load("face_lines_main", os.path.join(ROOT, "face_lines", "main.py"))  # face_lines/main.py
 
-CAMERA_INDEX = 0
+CAMERA_INDEX = 0  # the grid; ai-portrait and human-portrait set their own (CAMERA_INDEX in their main.py)
 CAMERA_SIZE = (1280, 720)
 SMOOTHING = 0.5  # landmark smoothing shared by all three: 0 = raw, closer to 1 = steadier but laggier
 POSE_SMOOTHING = 0.6
@@ -310,17 +310,7 @@ class CameraError(Exception):
 CAMERA_WAIT = 5.0  # seconds to wait for a picture before giving up on a camera
 
 
-def camera_index() -> int:
-    """CAMERA_INDEX, or --camera N on the command line (e.g. run_human.bat --camera 1)."""
-    if "--camera" in sys.argv:
-        i = sys.argv.index("--camera")
-        if i + 1 < len(sys.argv) and sys.argv[i + 1].isdigit():
-            return int(sys.argv[i + 1])
-    return CAMERA_INDEX
-
-
 def camera_help(index: int) -> str:
-    other = 1 if index == 0 else 0
     if sys.platform == "win32":
         privacy = ("Windows: Settings > Privacy & security > Camera: turn on 'Camera access' and\n"
                    "    'Let desktop apps access your camera'.")
@@ -332,7 +322,7 @@ def camera_help(index: int) -> str:
             "  - Close other apps that may be using the camera (Zoom, Teams, Discord, OBS, the Camera app,\n"
             "    a browser tab with a video call). Only one app can use it at a time.\n"
             f"  - {privacy}\n"
-            f"  - More than one camera? Try another: add --camera {other} (e.g. run_human.bat --camera {other}).")
+            f"  - Wrong camera? Change CAMERA_INDEX (now {index}) in this version's main.py.")
 
 
 def open_camera(index: int) -> cv2.VideoCapture:
@@ -373,14 +363,14 @@ def open_camera(index: int) -> cv2.VideoCapture:
                       + "".join(f"  - {t}\n" for t in tried) + camera_help(index))
 
 
-def camera_loop(app, window: str, window_size: tuple[int, int]) -> None:
+def camera_loop(app, window: str, window_size: tuple[int, int], camera: int = CAMERA_INDEX) -> None:
     """Run app.render(mirrored frame, found, now) on the webcam until Q / Esc.
     Keys: H app.show_camera, L app.show_labels, F fullscreen, anything else to
     app.on_key(key) if it has one."""
     log("starting MediaPipe face landmarker ...")
     WATCHDOG.step("starting MediaPipe face landmarker")
     landmarker = mask.make_landmarker(video=True)
-    index = camera_index()
+    index = camera
     cap = open_camera(index)
     cv2.namedWindow(window, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window, *window_size)
