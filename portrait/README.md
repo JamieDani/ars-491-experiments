@@ -36,6 +36,19 @@ One camera and one MediaPipe FaceLandmarker feed everything. The drawing code is
 
 `face_lines/` and `mask_parts/` must sit next to this folder (`..\face_lines`, `..\mask_parts`), because the drawing code comes from there. If Windows asks, allow camera access for Python under Settings > Privacy & security > Camera.
 
+### Which camera number
+
+To list your cameras with their numbers, open Command Prompt in this folder and run (after `setup.bat`):
+
+```
+.venv\Scripts\python.exe -c "from pygrabber.dshow_graph import FilterGraph; [print(i, n) for i, n in enumerate(FilterGraph().get_input_devices())]"
+```
+
+It prints one line per camera, such as `0 Integrated Camera` and `1 USB Camera`. Use that number either way:
+
+- for one run: `run_human.bat --camera 1` (same for `run_ai.bat` and `run_grid.bat`)
+- always: change `CAMERA_INDEX = 0` near the top of `main.py`
+
 ## Run (Mac)
 
 Uses the Python environment from `perceived`, plus `ai-edge-litert` (the TFLite runtime) for the machine-vision panel. It's already installed there. On another machine: `../perceived/.venv/bin/pip install ai-edge-litert`.

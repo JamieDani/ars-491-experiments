@@ -4,3 +4,5 @@ mediapipe==1.1.1
 opencv-contrib-python==5.0.0.93
 numpy==2.5.4
 ai-edge-litert==2.4.0
+# Windows only: lists the cameras and their numbers (see README, "Which camera number").
+pygrabber==0.2; sys_platform == "win32"

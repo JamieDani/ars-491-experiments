@@ -352,6 +352,8 @@ def open_camera(index: int) -> cv2.VideoCapture:
             tried.append(f"{name}: could not open camera {index}")
             cap.release()
             continue
+        if api == cv2.CAP_DSHOW:
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))  # MJPG: full size at full speed on DirectShow
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAMERA_SIZE[0])
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_SIZE[1])
         start, frame = time.monotonic(), None
